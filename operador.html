@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gerenciamento de Operadores</title>
+  <link rel="preload" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" as="style">
+  <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.10.24/css/jquery.dataTables.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+  <style> body{font-family: 'Poppins', sans-serif;} .navbar{background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.1);} .container-fluid{padding: 30px;} </style>
+</head>
+<body>
+  <script>const SERVER_SID = '<?= sid ?>'; const SERVICE_URL = '<?= ScriptApp.getService().getUrl() ?>';</script>
+  <nav class="navbar navbar-expand-lg">
+    <a class="navbar-brand" href="#">Operadores</a>
+    <div class="ml-auto">
+      <button class="btn btn-secondary mr-2" onclick="goHome()"><i class="fas fa-home"></i> Início</button>
+      <button class="btn btn-danger" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Sair</button>
+    </div>
+  </nav>
+
+  <div class="container-fluid">
+    <div class="card mb-3">
+      <div class="card-body">
+        <form id="opForm" class="form-inline">
+          <div class="form-group mr-2">
+            <label class="mr-2" for="opLoja">Loja</label>
+            <input id="opLoja" class="form-control" placeholder="Loja" required>
+          </div>
+          <div class="form-group mr-2">
+            <label class="mr-2" for="opNome">Nome</label>
+            <input id="opNome" class="form-control" placeholder="Nome" required>
+          </div>
+          <div class="form-group mr-2">
+            <label class="mr-2" for="opStatus">Status</label>
+            <select id="opStatus" class="form-control"><option>Ativo</option><option>Inativo</option></select>
+          </div>
+          <button type="submit" class="btn btn-primary">Adicionar</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table id="opsTable" class="table table-striped" width="100%">
+        <thead><tr><th>ID</th><th>Loja</th><th>Nome</th><th>Status</th><th>Ações</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.datatables.net/1.10.24/js/jquery.dataTables.min.js"></script>
+  <script>
+    let token=''; let table;
+    document.addEventListener('DOMContentLoaded', function(){ token = (localStorage.getItem('sessionToken') || SERVER_SID || '').trim(); if(!token){ window.location.replace(SERVICE_URL+'?page=login'); return;} init(); });
+
+    function init(){ loadData(); document.getElementById('opForm').addEventListener('submit', onAdd); }
+
+    function loadData(){
+      google.script.run
+        .withSuccessHandler(function(data){ renderTable(data || []); })
+        .withFailureHandler(function(err){ console.error(err); })
+        .getOperadoresData(token);
+    }
+
+    function renderTable(data){
+      if ($.fn.DataTable.isDataTable('#opsTable')) { table.clear().rows.add(data.slice(1)).draw(false); return; }
+      table = $('#opsTable').DataTable({
+        data: data.slice(1),
+        columns: [
+          { data: 0 }, { data: 1 }, { data: 2 }, { data: 3 },
+          { data: null, orderable:false, render: (d,t,row)=> `
+            <button class='btn btn-sm btn-warning mr-1' onclick='editOp(${row[0]})'><i class="fas fa-edit"></i></button>
+            <button class='btn btn-sm btn-danger' onclick='delOp(${row[0]})'><i class="fas fa-trash"></i></button>` }
+        ],
+        pageLength: 25,
+        language: { url: '//cdn.datatables.net/plug-ins/1.10.24/i18n/Portuguese-Brasil.json' }
+      });
+    }
+
+    function onAdd(e){ e.preventDefault(); const loja=$('#opLoja').val().trim(); const nome=$('#opNome').val().trim(); const status=$('#opStatus').val(); if(!loja||!nome) return; google.script.run.withSuccessHandler(function(){ $('#opForm')[0].reset(); loadData(); }).withFailureHandler(function(err){ alert(err.message||err); }).addOperador(token, [loja, nome, status]); }
+
+    function editOp(id){ const row = table.rows((i,d)=> String(d[0])===String(id)).data()[0]; if(!row) return; const loja = prompt('Loja:', row[1]); if(loja===null) return; const nome = prompt('Nome:', row[2]); if(nome===null) return; const status = prompt('Status (Ativo/Inativo):', row[3]); if(status===null) return; google.script.run.withSuccessHandler(function(){ loadData(); }).withFailureHandler(function(err){ alert(err.message||err); }).updateOperador(token, id, [loja, nome, status]); }
+
+    function delOp(id){ if(!confirm('Excluir operador '+id+'?')) return; google.script.run.withSuccessHandler(function(){ loadData(); }).withFailureHandler(function(err){ alert(err.message||err); }).deleteOperador(token, id); }
+
+    function goHome(){ window.top.location.href = SERVICE_URL + '?sid=' + encodeURIComponent(token); }
+    function logout(){ google.script.run.withSuccessHandler(function(resp){ try{localStorage.clear();}catch(e){} window.top.location.href = (resp&&resp.url)? resp.url : (SERVICE_URL+'?page=login'); }).logout(token); }
+  </script>
+</body>
+</html>
